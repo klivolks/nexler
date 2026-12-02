@@ -145,14 +145,28 @@ func Spec(title, basePath string) map[string]any {
 				params = append(params, queryParams(op.ReqType, pathParamSet)...)
 			} else {
 				reqSchemaName := schemaName(op.ReqType)
-				schemas[reqSchemaName] = jsonSchema(op.ReqType)
-				operation["requestBody"] = map[string]any{
-					"required": true,
-					"content": map[string]any{
-						op.ReqContentType: map[string]any{
-							"schema": map[string]any{"$ref": "#/components/schemas/" + reqSchemaName},
+				reqSchema := jsonSchema(op.ReqType)
+				// A request body needs a media type. A route with none
+				// declared (ReqContentType empty) and nothing but path
+				// parameters in its Request struct — the usual
+				// body-less DELETE / action POST — has no body to
+				// document: a requestBody keyed by "" makes Swagger UI
+				// freeze when the operation is expanded. If it does have
+				// fields beyond the path ones, it is a JSON body.
+				contentType := op.ReqContentType
+				if contentType == "" && hasBodyFields(reqSchema, pathParamSet) {
+					contentType = "application/json"
+				}
+				if contentType != "" {
+					schemas[reqSchemaName] = reqSchema
+					operation["requestBody"] = map[string]any{
+						"required": true,
+						"content": map[string]any{
+							contentType: map[string]any{
+								"schema": map[string]any{"$ref": "#/components/schemas/" + reqSchemaName},
+							},
 						},
-					},
+					}
 				}
 			}
 		}
@@ -278,6 +292,18 @@ func Spec(title, basePath string) map[string]any {
 		spec["servers"] = []map[string]any{ {"url": basePath} }
 	}
 	return spec
+}
+
+// hasBodyFields reports whether schema has any property that is not one of
+// the route's path parameters (those are documented as parameters, not body).
+func hasBodyFields(schema map[string]any, pathParams map[string]bool) bool {
+	props, _ := schema["properties"].(map[string]any)
+	for name := range props {
+		if !pathParams[name] {
+			return true
+		}
+	}
+	return false
 }
 
 // schemaName returns the Go type's own name, used as the OpenAPI

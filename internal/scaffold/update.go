@@ -96,6 +96,7 @@ var updateChecks = []updateCheck{
 	{"config: API base path (openapi servers)", ensureAPIBasePath},
 	{"task: Task Registry (task/task.go, middleware/task.go, core.SyncTasks)", ensureTaskRegistry},
 	{"openapi: Operation.Task/Callable + Operations()", ensureOpenAPITaskFields},
+	{"openapi: no requestBody without a media type (it froze Swagger UI)", ensureOpenAPIRequestBody},
 	{"task: route metadata (service/method/path/base_path/callable) + stale-entry pruning in core_tasks", ensureCoreTaskMetadata},
 	{"task: keep callable stored in core_tasks when syncing", ensureTaskCallableFromDB},
 	{"main.go: core.SyncTasks after routes.Register", ensureTaskSyncAfterRoutes},

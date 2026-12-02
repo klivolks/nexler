@@ -1,0 +1,54 @@
+name: CI
+
+# Every push to master runs the checks; only if they pass is master merged
+# into the `release` branch. Merging does NOT publish a release: release.yml
+# still fires only when a human publishes a GitHub Release targeting `release`.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l cmd internal)
+          if [ -n "$out" ]; then echo "Not gofmt-clean:"; echo "$out"; exit 1; fi
+      - run: go vet ./...
+      - run: go build ./...
+      # Scaffolds apps into temp dirs and builds/vets them (no network needed
+      # for the db-less shapes); also covers `nexler update` idempotency.
+      - run: go test -race -count=1 ./...
+
+  merge-to-release:
+    name: Merge master into release
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout release
+          git merge --no-edit --no-ff "$GITHUB_SHA" -m "Merge master ($GITHUB_SHA) into release"
+          git push origin release
